@@ -3,10 +3,16 @@
 //! - CH270 DIGITAL
 //! - CH690 DIGITAL
 
-use crate::{monitor::{cpu::Cpu, gpu::Gpu}, warning};
 use super::{device_error, Mode, AUTO_MODE_INTERVAL};
+use crate::{
+    monitor::{cpu::Cpu, gpu::Gpu},
+    warning,
+};
 use hidapi::HidApi;
-use std::{thread::sleep, time::{Duration, Instant}};
+use std::{
+    thread::sleep,
+    time::{Duration, Instant},
+};
 
 pub const DEFAULT_MODE: Mode = Mode::CpuFrequency;
 
@@ -46,9 +52,15 @@ impl Display {
 
         // Display warning to address limitated display modes
         match self.mode {
-            Mode::CpuFan => { warning!("CPU fan speed monitoring is not yet supported"); }
-            Mode::Psu => { warning!("PSU monitoring is not yet supported"); }
-            Mode::Auto => { warning!("Display mode \"auto\" only cycles between fully supported modes"); }
+            Mode::CpuFan => {
+                warning!("CPU fan speed monitoring is not yet supported");
+            }
+            Mode::Psu => {
+                warning!("PSU monitoring is not yet supported");
+            }
+            Mode::Auto => {
+                warning!("Display mode \"auto\" only cycles between fully supported modes");
+            }
             _ => (),
         }
 
@@ -78,7 +90,9 @@ impl Display {
                 let mut mode = Mode::CpuFrequency;
                 loop {
                     // Initial update
-                    device.write(&self.status_message(&data, &mode, initial_update)).unwrap();
+                    device
+                        .write(&self.status_message(&data, &mode, initial_update))
+                        .unwrap();
 
                     // Update until timeout
                     let timeout = Instant::now() + AUTO_MODE_INTERVAL;
@@ -98,15 +112,17 @@ impl Display {
                 }
             }
             _ => loop {
-                device.write(&self.status_message(&data, &self.mode, self.update)).unwrap();
-            }
+                device
+                    .write(&self.status_message(&data, &self.mode, self.update))
+                    .unwrap();
+            },
         }
     }
 
     /// Reads the system status information and returns the data packet.
     fn status_message(&self, inital_data: &[u8; 64], mode: &Mode, update: Duration) -> [u8; 64] {
         // Clone the data packet
-        let mut data = inital_data.clone();
+        let mut data = *inital_data;
 
         // Set the display mode
         data[6] = match mode {

@@ -1,18 +1,18 @@
 pub mod ag_series;
-pub mod ak_series;
 pub mod ak400_pro;
 pub mod ak620_pro;
+pub mod ak_series;
+pub mod ch510;
 pub mod ch_series;
 pub mod ch_series_gen2;
-pub mod ch510;
 pub mod ld_series;
 pub mod lp_series;
 pub mod lq_series;
 pub mod ls_series;
 
 use crate::error;
-use std::{process::exit, time::Duration};
 use hidapi::HidDevice;
+use std::{process::exit, time::Duration};
 
 pub const DEFAULT_VENDOR_ID: u16 = 13875;
 pub const CH510_VENDOR_ID: u16 = 13523;
@@ -80,7 +80,10 @@ impl Mode {
     }
 
     pub fn support_error_secondary(&self) -> Mode {
-        error!(format!("Secondary display mode \"{}\" is not supported on your device", self.symbol()));
+        error!(format!(
+            "Secondary display mode \"{}\" is not supported on your device",
+            self.symbol()
+        ));
         exit(1);
     }
 }

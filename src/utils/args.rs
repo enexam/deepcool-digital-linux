@@ -1,4 +1,9 @@
-use crate::{devices::Mode, error, monitor::gpu::pci::{get_gpu_list, Vendor}, CH510_PRODUCT_ID, CH510_VENDOR_ID, DEFAULT_VENDOR_ID};
+use crate::{
+    devices::Mode,
+    error,
+    monitor::gpu::pci::{get_gpu_list, Vendor},
+    CH510_PRODUCT_ID, CH510_VENDOR_ID, DEFAULT_VENDOR_ID,
+};
 use colored::*;
 use hidapi::HidApi;
 use std::{collections::HashMap, env::args, process::exit, time::Duration};
@@ -9,6 +14,8 @@ pub struct Args {
     pub pid: u16,
     pub gpuid: Option<(Vendor, u8)>,
     pub update: Duration,
+    pub average_samples: usize,
+    pub ema_alpha: Option<f64>,
     pub fahrenheit: bool,
     pub alarm: bool,
     pub rotate: u16,
@@ -23,6 +30,8 @@ impl Args {
         let mut pid = 0;
         let mut gpuid = None;
         let mut update = Duration::from_millis(1000);
+        let mut average_samples = None;
+        let mut ema_alpha = None;
         let mut fahrenheit = false;
         let mut alarm = false;
         let mut rotate = 0;
@@ -107,7 +116,7 @@ impl Args {
                     if i + 1 < args.len() {
                         match args[i + 1].parse::<u64>() {
                             Ok(val) => {
-                                if val >= 100 && val <= 2000 {
+                                if (100..=2000).contains(&val) {
                                     update = Duration::from_millis(val);
                                     i += 1;
                                 } else {
@@ -125,6 +134,26 @@ impl Args {
                         exit(1);
                     }
                 }
+                "--average-samples" => match args.get(i + 1).and_then(|arg| arg.parse::<usize>().ok()) {
+                    Some(samples @ 1..=40) => {
+                        average_samples = Some(samples);
+                        i += 1;
+                    }
+                    _ => {
+                        error!("--average-samples requires a count from 1 to 40");
+                        exit(1);
+                    }
+                },
+                "--ema-alpha" => match args.get(i + 1).and_then(|arg| arg.parse::<f64>().ok()) {
+                    Some(alpha) if 0.0 < alpha && alpha <= 1.0 => {
+                        ema_alpha = Some(alpha);
+                        i += 1;
+                    }
+                    _ => {
+                        error!("--ema-alpha requires a coefficient greater than 0 and at most 1");
+                        exit(1);
+                    }
+                },
                 "-f" | "--fahrenheit" => {
                     fahrenheit = true;
                 }
@@ -187,21 +216,28 @@ impl Args {
                     exit(0);
                 }
                 "-g" | "--gpulist" => {
-                    println!("GPU list [{} | {} {}]", "ID".bright_green().bold(), "Name".bright_green(), "(PCI Address)".bright_black());
+                    println!(
+                        "GPU list [{} | {} {}]",
+                        "ID".bright_green().bold(),
+                        "Name".bright_green(),
+                        "(PCI Address)".bright_black()
+                    );
                     println!("-----");
                     let gpus = get_gpu_list();
                     let mut gpu_ids = HashMap::new();
                     for gpu in &gpus {
-                        let nth = gpu_ids.entry(&gpu.vendor).or_insert(0 as u8);
+                        let nth = gpu_ids.entry(&gpu.vendor).or_insert(0_u8);
                         *nth += 1;
                         println!(
                             "{} | {} {}",
-                            format!("{}:{}", gpu.vendor.name().to_lowercase(), *nth).bright_green().bold(),
+                            format!("{}:{}", gpu.vendor.name().to_lowercase(), *nth)
+                                .bright_green()
+                                .bold(),
                             gpu.name.bright_green(),
                             format!("({})", gpu.address).bright_black(),
                         );
                     }
-                    if gpus.len() == 0 {
+                    if gpus.is_empty() {
                         println!("{}", "No GPUs were found".bright_black().italic())
                     }
                     exit(0);
@@ -209,17 +245,56 @@ impl Args {
                 "-h" | "--help" => {
                     println!("{} [OPTIONS]", "Usage: deepcool-digital-linux".bold());
                     println!("\n{}", "Options:".bold());
-                    println!("  {}, {} <MODE>       Change the display mode of your device", "-m".bold(), "--mode".bold());
-                    println!("  {}, {} <MODE>  Change the secondary display mode of your device (if supported)", "-s".bold(), "--secondary".bold());
-                    println!("      {} <ID>          Specify the Product ID if multiple devices are connected", "--pid".bold());
+                    println!(
+                        "  {}, {} <MODE>       Change the display mode of your device",
+                        "-m".bold(),
+                        "--mode".bold()
+                    );
+                    println!(
+                        "  {}, {} <MODE>  Change the secondary display mode of your device (if supported)",
+                        "-s".bold(),
+                        "--secondary".bold()
+                    );
+                    println!(
+                        "      {} <ID>          Specify the Product ID if multiple devices are connected",
+                        "--pid".bold()
+                    );
                     println!("      {} <VENDOR:ID> Specify the nth GPU of a specific vendor to monitor (use ID 0 for integrated GPU)", "--gpuid".bold());
-                    println!("\n  {}, {} <MILLISEC> Change the update interval of the display [default: 1000]", "-u".bold(), "--update".bold());
-                    println!("  {}, {}        Change the temperature unit to °F", "-f".bold(), "--fahrenheit".bold());
+                    println!(
+                        "\n  {}, {} <MILLISEC> Change the update interval of the display [default: 1000]",
+                        "-u".bold(),
+                        "--update".bold()
+                    );
+                    println!(
+                        "      {} <COUNT> Average 1–40 readings (AK series only; default: 1)",
+                        "--average-samples".bold()
+                    );
+                    println!(
+                        "      {} <ALPHA> Exponential smoothing, 0 < alpha <= 1 (AK series only)",
+                        "--ema-alpha".bold()
+                    );
+                    println!(
+                        "  {}, {}        Change the temperature unit to °F",
+                        "-f".bold(),
+                        "--fahrenheit".bold()
+                    );
                     println!("  {}, {}             Enable the alarm", "-a".bold(), "--alarm".bold());
-                    println!("  {}, {} <DEGREE>   Rotate the display (LP Series only)", "-r".bold(), "--rotate".bold());
-                    println!("  {}, {}             Display leading zeros (LD Series only)", "-z".bold(), "--zeros".bold());
+                    println!(
+                        "  {}, {} <DEGREE>   Rotate the display (LP Series only)",
+                        "-r".bold(),
+                        "--rotate".bold()
+                    );
+                    println!(
+                        "  {}, {}             Display leading zeros (LD Series only)",
+                        "-z".bold(),
+                        "--zeros".bold()
+                    );
                     println!("\n{}", "Commands:".bold());
-                    println!("  {}, {}         Print Product ID of the connected devices", "-l".bold(), "--list".bold());
+                    println!(
+                        "  {}, {}         Print Product ID of the connected devices",
+                        "-l".bold(),
+                        "--list".bold()
+                    );
                     println!("  {}, {}      Print all available GPUs", "-g".bold(), "--gpulist".bold());
                     println!("  {}, {}         Print help", "-h".bold(), "--help".bold());
                     println!("  {}, {}      Print version", "-v".bold(), "--version".bold());
@@ -266,7 +341,7 @@ impl Args {
                                 if i + 1 < args.len() && args[i].ends_with('u') {
                                     match args[i + 1].parse::<u64>() {
                                         Ok(val) => {
-                                            if val >= 100 && val <= 2000 {
+                                            if (100..=2000).contains(&val) {
                                                 update = Duration::from_millis(val);
                                                 i += 1;
                                             } else {
@@ -328,12 +403,19 @@ impl Args {
             i += 1;
         }
 
+        if average_samples.is_some() && ema_alpha.is_some() {
+            error!("Choose either --average-samples or --ema-alpha, not both");
+            exit(1);
+        }
+
         Args {
             mode,
             secondary,
             pid,
             gpuid,
             update,
+            average_samples: average_samples.unwrap_or(1),
+            ema_alpha,
             fahrenheit,
             alarm,
             rotate,

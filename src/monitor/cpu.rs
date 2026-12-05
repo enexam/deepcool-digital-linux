@@ -29,7 +29,7 @@ impl Cpu {
 
     /// Displays a warning message if temperature sensor is not initialized.
     pub fn warn_temp(&self) {
-        if self.temp_sensor == None {
+        if self.temp_sensor.is_none() {
             warning!("No supported CPU temperature sensor was found");
             eprintln!("         CPU temperature will not be displayed, and alarm will be disabled.");
             eprintln!("         Supported kernel modules are: asusec, coretemp, k10temp, and zenpower.");
@@ -47,6 +47,11 @@ impl Cpu {
 
     /// Reads the value of the CPU temperature sensor and calculates it to be `˚C` or `˚F`.
     pub fn get_temp(&self, fahrenheit: bool) -> u8 {
+        self.get_temp_degrees(fahrenheit).round() as u8
+    }
+
+    /// Reads the CPU temperature without rounding to a whole degree.
+    pub fn get_temp_degrees(&self, fahrenheit: bool) -> f32 {
         if let Some(sensor) = &self.temp_sensor {
             // Read sensor data
             let data = read_to_string(sensor).unwrap_or_else(|_| {
@@ -58,10 +63,10 @@ impl Cpu {
             if fahrenheit {
                 temp = temp * 9 / 5 + 32000
             }
-            return (temp as f32 / 1000.0).round() as u8;
+            return temp as f32 / 1000.0;
         }
 
-        0
+        0.0
     }
 
     /// Reads the energy consumption of the CPU in microjoules.
@@ -108,9 +113,12 @@ impl Cpu {
 
     /// Reads the CPU instant one more time and calculates the utilization as a `0-100` number.
     pub fn get_usage(&self, initial_instant: CpuInstant) -> u8 {
-        let usage = (self.read_instant() - initial_instant).non_idle() * 100.0;
+        self.get_usage_percent(initial_instant).round() as u8
+    }
 
-        (usage).round() as u8
+    /// Reads CPU utilization without rounding to a whole percent.
+    pub fn get_usage_percent(&self, initial_instant: CpuInstant) -> f64 {
+        (self.read_instant() - initial_instant).non_idle() * 100.0
     }
 
     /// Reads the frequency of all CPU cores and returns the highest one in MHz.

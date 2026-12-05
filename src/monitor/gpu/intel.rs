@@ -45,7 +45,7 @@ impl Gpu {
     /// Reads GPU temperature
     pub fn get_temp(&self, fahrenheit: bool) -> u8 {
         // Try reading standard temp1_input (common for xe, i915, and coretemp)
-        if let Ok(data) = read_to_string(format!("{}/temp1_input", &self.hwmon_dir)) {
+        if let Ok(data) = read_to_string(format!("{}/temp1_input", self.hwmon_dir)) {
             let mut temp = data.trim().parse::<u32>().unwrap_or(0);
             if fahrenheit {
                 temp = temp * 9 / 5 + 32000;
@@ -55,8 +55,8 @@ impl Gpu {
 
         // Fallback: Check for package temperature (B-series/other drivers)
         for idx in 2..=5 {
-            let label = read_to_string(format!("{}/temp{}_label", &self.hwmon_dir, idx));
-            let data = read_to_string(format!("{}/temp{}_input", &self.hwmon_dir, idx));
+            let label = read_to_string(format!("{}/temp{}_label", self.hwmon_dir, idx));
+            let data = read_to_string(format!("{}/temp{}_input", self.hwmon_dir, idx));
 
             if let (Ok(label), Ok(data)) = (label, data) {
                 if label.trim().eq_ignore_ascii_case("pkg") || label.trim().eq_ignore_ascii_case("package id 0") {
@@ -118,8 +118,8 @@ impl Gpu {
 
     /// Reads GPU power in Watts
     pub fn get_power(&self) -> u16 {
-        let data = read_to_string(format!("{}/power1_average", &self.hwmon_dir))
-            .or_else(|_| read_to_string(format!("{}/power/average", &self.hwmon_dir)));
+        let data = read_to_string(format!("{}/power1_average", self.hwmon_dir))
+            .or_else(|_| read_to_string(format!("{}/power/average", self.hwmon_dir)));
 
         match data {
             Ok(d) => (d.trim().parse::<u64>().unwrap_or(0) / 1_000_000) as u16,
@@ -129,8 +129,8 @@ impl Gpu {
 
     /// Reads GPU frequency
     pub fn get_frequency(&self) -> u16 {
-        let data = read_to_string(format!("{}/freq1_input", &self.hwmon_dir));
-        
+        let data = read_to_string(format!("{}/freq1_input", self.hwmon_dir));
+
         match data {
             Ok(d) => (d.trim().parse::<u64>().unwrap_or(0) / 1_000_000) as u16,
             Err(_) => 0,
@@ -142,7 +142,10 @@ impl Gpu {
 fn find_drm_dir(path: &str) -> Option<String> {
     let data = read_to_string(format!("{path}/uevent")).ok()?;
 
-    if data.lines().any(|l| l.contains("DRIVER=i915") || l.contains("DRIVER=xe")) {
+    if data
+        .lines()
+        .any(|l| l.contains("DRIVER=i915") || l.contains("DRIVER=xe"))
+    {
         for dir in read_dir(format!("{path}/drm")).ok()? {
             let name = dir.ok()?.file_name().into_string().ok()?;
             if name.starts_with("card") {
@@ -165,13 +168,13 @@ fn find_hwmon_dir() -> Option<(String, String)> {
     for entry in entries.flatten() {
         let path = entry.path();
         let name_path = path.join("name");
-        
+
         if let Ok(name) = read_to_string(&name_path) {
             let name = name.trim();
 
             // Phase 1: Dedicated GPU drivers
             if name.contains("xe") || name.contains("i915") || name.contains("intel_arc") || name.contains("drm") {
-                 return Some((path.to_string_lossy().to_string(), "Intel Xe".to_string()));
+                return Some((path.to_string_lossy().to_string(), "Intel Xe".to_string()));
             }
 
             // Phase 2 Candidate

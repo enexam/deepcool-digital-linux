@@ -1,7 +1,12 @@
 //! Parses the `pci.ids` database and maps the name of all AMD, Intel, and NVIDIA GPUs to their product IDs.
 
 use super::Vendor;
-use std::{collections::HashMap, fs::File, io::{BufRead, BufReader}, path::Path};
+use std::{
+    collections::HashMap,
+    fs::File,
+    io::{BufRead, BufReader},
+    path::Path,
+};
 
 const PCI_IDS_PATHS: [&str; 3] = [
     "/usr/share/misc/pci.ids",
@@ -16,8 +21,11 @@ pub fn get_device_names() -> Option<HashMap<(Vendor, u16, Option<(u16, u16)>), S
     let mut devices: HashMap<(Vendor, u16, Option<(u16, u16)>), String> = HashMap::new();
 
     let file = PCI_IDS_PATHS.iter().find_map(|path| {
-        if Path::new(path).exists() { File::open(path).ok() }
-        else { None }
+        if Path::new(path).exists() {
+            File::open(path).ok()
+        } else {
+            None
+        }
     });
 
     if let Some(file) = file {
@@ -28,7 +36,9 @@ pub fn get_device_names() -> Option<HashMap<(Vendor, u16, Option<(u16, u16)>), S
         for line in reader.lines() {
             let line = line.ok()?;
             // Skip comments and empty lines
-            if line.starts_with('#') || line.trim().is_empty() { continue; }
+            if line.starts_with('#') || line.trim().is_empty() {
+                continue;
+            }
             if line.starts_with("\t\t") {
                 // Parse Subsystem ID
                 if let (Some(vendor), Some(device)) = (current_vendor, current_device) {

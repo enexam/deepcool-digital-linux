@@ -34,7 +34,7 @@ impl Gpu {
     /// Reads the value of the GPU temperature sensor and calculates it to be `˚C` or `˚F`.
     pub fn get_temp(&self, fahrenheit: bool) -> u8 {
         // Read sensor data
-        let data = read_to_string(format!("{}/temp1_input", &self.hwmon_dir)).unwrap_or_else(|_| {
+        let data = read_to_string(format!("{}/temp1_input", self.hwmon_dir)).unwrap_or_else(|_| {
             error!("Failed to get GPU temperature (AMD)");
             exit(1);
         });
@@ -60,7 +60,7 @@ impl Gpu {
 
     /// Reads the value of the GPU power consumption in Watts.
     pub fn get_power(&self) -> u16 {
-        let data = read_to_string(format!("{}/power1_average", &self.hwmon_dir)).unwrap_or_else(|_| {
+        let data = read_to_string(format!("{}/power1_average", self.hwmon_dir)).unwrap_or_else(|_| {
             error!("Failed to get GPU power (AMD)");
             exit(1);
         });
@@ -71,7 +71,7 @@ impl Gpu {
 
     /// Reads the value of the GPU core frequency in MHz.
     pub fn get_frequency(&self) -> u16 {
-        let data = read_to_string(format!("{}/freq1_input", &self.hwmon_dir)).unwrap_or_else(|_| {
+        let data = read_to_string(format!("{}/freq1_input", self.hwmon_dir)).unwrap_or_else(|_| {
             error!("Failed to get GPU core frequency (AMD)");
             exit(1);
         });

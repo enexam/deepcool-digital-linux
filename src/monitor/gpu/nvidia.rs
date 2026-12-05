@@ -67,7 +67,8 @@ impl Gpu {
 
             // Get device handle at the specified PCI address
             let mut device: *mut u8 = null_mut();
-            let get_handle: Symbol<NvmlDeviceGetHandleByPciBusId> = lib.get(b"nvmlDeviceGetHandleByPciBusId_v2").unwrap();
+            let get_handle: Symbol<NvmlDeviceGetHandleByPciBusId> =
+                lib.get(b"nvmlDeviceGetHandleByPciBusId_v2").unwrap();
             if get_handle(pci_address.as_ptr(), &mut device as *mut *mut u8) != 0 {
                 error!(format!("Failed access GPU (NVIDIA) PCI_ADDR={pci_address}"));
                 exit(1);

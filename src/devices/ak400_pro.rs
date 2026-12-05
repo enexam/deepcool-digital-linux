@@ -1,8 +1,8 @@
 //! Display module for:
 //! - AK400 DIGITAL PRO
 
-use crate::monitor::cpu::Cpu;
 use super::{device_error, Mode};
+use crate::monitor::cpu::Cpu;
 use hidapi::HidApi;
 use std::{thread::sleep, time::Duration};
 
@@ -50,7 +50,7 @@ impl Display {
         // Display loop
         loop {
             // Initialize the packet
-            let mut status_data = data.clone();
+            let mut status_data = data;
 
             // Read CPU utilization & energy consumption
             let cpu_instant = self.cpu.read_instant();

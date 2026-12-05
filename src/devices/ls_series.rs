@@ -2,10 +2,13 @@
 //! - LS520 SE DIGITAL
 //! - LS720 SE DIGITAL
 
-use crate::monitor::cpu::Cpu;
 use super::{device_error, Mode, AUTO_MODE_INTERVAL};
+use crate::monitor::cpu::Cpu;
 use hidapi::HidApi;
-use std::{thread::sleep, time::{Duration, Instant}};
+use std::{
+    thread::sleep,
+    time::{Duration, Instant},
+};
 
 pub const DEFAULT_MODE: Mode = Mode::CpuTemperature;
 pub const TEMP_LIMIT_C: u8 = 90;
@@ -53,7 +56,7 @@ impl Display {
 
         // Init sequence
         {
-            let mut init_data = data.clone();
+            let mut init_data = data;
             init_data[1] = 170;
             device.write(&init_data).unwrap();
         }
@@ -65,7 +68,9 @@ impl Display {
                 let mut mode = Mode::CpuTemperature;
                 loop {
                     // Initial update
-                    device.write(&self.status_message(&data, &mode, initial_update)).unwrap();
+                    device
+                        .write(&self.status_message(&data, &mode, initial_update))
+                        .unwrap();
 
                     // Update until timeout
                     let timeout = Instant::now() + AUTO_MODE_INTERVAL;
@@ -85,19 +90,25 @@ impl Display {
                 }
             }
             _ => loop {
-                device.write(&self.status_message(&data, &self.mode, self.update)).unwrap();
-            }
+                device
+                    .write(&self.status_message(&data, &self.mode, self.update))
+                    .unwrap();
+            },
         }
     }
 
     /// Reads the CPU status information and returns the data packet.
     fn status_message(&self, inital_data: &[u8; 64], mode: &Mode, update: Duration) -> [u8; 64] {
         // Clone the data packet
-        let mut data = inital_data.clone();
+        let mut data = *inital_data;
 
         // Read CPU utilization & energy consumption (if needed)
         let cpu_instant = self.cpu.read_instant();
-        let cpu_energy = if mode == &Mode::CpuPower { self.cpu.read_energy() } else { 0 };
+        let cpu_energy = if mode == &Mode::CpuPower {
+            self.cpu.read_energy()
+        } else {
+            0
+        };
 
         // Wait
         sleep(update);
@@ -124,7 +135,11 @@ impl Display {
             _ => (),
         }
         // Status bar
-        data[2] = if usage < 15 { 1 } else { (usage as f32 / 10.0).round() as u8 };
+        data[2] = if usage < 15 {
+            1
+        } else {
+            (usage as f32 / 10.0).round() as u8
+        };
         // Alarm
         data[6] = (self.alarm && temp >= if self.fahrenheit { TEMP_LIMIT_F } else { TEMP_LIMIT_C }) as u8;
 

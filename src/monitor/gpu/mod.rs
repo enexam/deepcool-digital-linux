@@ -24,7 +24,7 @@ impl Gpu {
                     None => Gpu::None,
                 },
                 pci::Vendor::Nvidia => Gpu::Nvidia(nvidia::Gpu::new(&gpu.address)),
-            }
+            },
             None => Gpu::None,
         }
     }

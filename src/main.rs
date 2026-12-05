@@ -77,19 +77,32 @@ fn main() {
                         // Match dedicated GPU
                         for gpu in gpus.iter() {
                             if gpu.vendor == vendor && gpu.bus > 0 {
-                                if nth == id { device = Some(gpu.clone()); break; }
-                                else { nth += 1; }
+                                if nth == id {
+                                    device = Some(gpu.clone());
+                                    break;
+                                } else {
+                                    nth += 1;
+                                }
                             }
                         }
                     } else {
                         // Match integrated (first) GPU
                         let first_gpu = gpus.first().unwrap();
-                        if first_gpu.vendor == vendor && first_gpu.bus == 0 { device = Some(first_gpu.clone()) }
+                        if first_gpu.vendor == vendor && first_gpu.bus == 0 {
+                            device = Some(first_gpu.clone())
+                        }
                     }
-                    device.or_else(|| { error!("No GPU was found with the specified GPUID"); exit(1) })
-                },
+                    device.or_else(|| {
+                        error!("No GPU was found with the specified GPUID");
+                        exit(1)
+                    })
+                }
                 // Find the first dedicated GPU if present; otherwise, use the iGPU
-                None => gpus.iter().find(|gpu| gpu.bus > 0).cloned().or_else(|| gpus.first().cloned()),
+                None => gpus
+                    .iter()
+                    .find(|gpu| gpu.bus > 0)
+                    .cloned()
+                    .or_else(|| gpus.first().cloned()),
             }
         }
     };
@@ -118,12 +131,13 @@ fn main() {
                 println!("Device found: {}", device.product_string().unwrap().bright_green());
                 break;
             }
-        } else if device.vendor_id() == CH510_VENDOR_ID && device.product_id() == CH510_PRODUCT_ID {
-            if args.pid == 0 || device.product_id() == args.pid {
-                product_id = device.product_id();
-                println!("Device found: {}", "CH510-MESH-DIGITAL".bright_green());
-                break;
-            }
+        } else if device.vendor_id() == CH510_VENDOR_ID
+            && device.product_id() == CH510_PRODUCT_ID
+            && (args.pid == 0 || device.product_id() == args.pid)
+        {
+            product_id = device.product_id();
+            println!("Device found: {}", "CH510-MESH-DIGITAL".bright_green());
+            break;
         }
     }
     if product_id == 0 {
@@ -135,6 +149,11 @@ fn main() {
         exit(1);
     }
 
+    if (args.average_samples > 1 || args.ema_alpha.is_some()) && !(1..=4).contains(&product_id) {
+        error!("Display smoothing is supported only on AK series devices");
+        exit(1);
+    }
+
     // Initialize CPU & GPU monitoring
     let cpu = cpu::Cpu::new();
     let gpu = gpu::Gpu::new(pci_device);
@@ -143,16 +162,33 @@ fn main() {
     match product_id {
         // AK Series
         1..=4 => {
-            println!("Supported modes: {} [default: {}]", "auto cpu_temp cpu_usage".bold(), ak_series::DEFAULT_MODE.symbol());
-            // Connect to device
-            let mut ak_device = ak_series::Display::new(cpu, &args.mode, args.update, args.fahrenheit, args.alarm);
+            println!(
+                "Supported modes: {} [default: {}]",
+                "auto cpu_temp cpu_usage".bold(),
+                ak_series::DEFAULT_MODE.symbol()
+            );
+            let smoothing = if let Some(alpha) = args.ema_alpha {
+                println!("Exponential smoothing: alpha={alpha}");
+                ak_series::Smoothing::Exponential(alpha)
+            } else {
+                if args.average_samples > 1 {
+                    println!("Rolling average: {} samples", args.average_samples);
+                }
+                ak_series::Smoothing::MovingAverage(args.average_samples)
+            };
+            let mut ak_device =
+                ak_series::Display::new(cpu, &args.mode, args.update, smoothing, args.fahrenheit, args.alarm);
             // Print current configuration & warnings
             print_device_status(
                 &ak_device.mode,
                 None,
                 None,
                 None,
-                if args.fahrenheit { TemperatureUnit::Fahrenheit } else { TemperatureUnit::Celsius },
+                if args.fahrenheit {
+                    TemperatureUnit::Fahrenheit
+                } else {
+                    TemperatureUnit::Celsius
+                },
                 Alarm {
                     state: if args.alarm { AlarmState::On } else { AlarmState::Off },
                     temp_limit: if args.fahrenheit {
@@ -172,7 +208,11 @@ fn main() {
         }
         // LS Series
         6 => {
-            println!("Supported modes: {} [default: {}]", "auto cpu_temp cpu_power".bold(), ls_series::DEFAULT_MODE.symbol());
+            println!(
+                "Supported modes: {} [default: {}]",
+                "auto cpu_temp cpu_power".bold(),
+                ls_series::DEFAULT_MODE.symbol()
+            );
             // Connect to device
             let ls_device = ls_series::Display::new(cpu, &args.mode, args.update, args.fahrenheit, args.alarm);
             // Print current configuration & warnings
@@ -181,7 +221,11 @@ fn main() {
                 None,
                 None,
                 None,
-                if args.fahrenheit { TemperatureUnit::Fahrenheit } else { TemperatureUnit::Celsius },
+                if args.fahrenheit {
+                    TemperatureUnit::Fahrenheit
+                } else {
+                    TemperatureUnit::Celsius
+                },
                 Alarm {
                     state: if args.alarm { AlarmState::On } else { AlarmState::Off },
                     temp_limit: if args.fahrenheit {
@@ -201,7 +245,11 @@ fn main() {
         }
         // AG Series
         8 => {
-            println!("Supported modes: {} [default: {}]", "auto cpu_temp cpu_usage".bold(), ag_series::DEFAULT_MODE.symbol());
+            println!(
+                "Supported modes: {} [default: {}]",
+                "auto cpu_temp cpu_usage".bold(),
+                ag_series::DEFAULT_MODE.symbol()
+            );
             // Connect to device
             let ag_device = ag_series::Display::new(cpu, &args.mode, args.update, args.alarm);
             // Print current configuration & warnings
@@ -236,7 +284,11 @@ fn main() {
                 None,
                 None,
                 Some(args.lead_zeros),
-                if args.fahrenheit { TemperatureUnit::Fahrenheit } else { TemperatureUnit::Celsius },
+                if args.fahrenheit {
+                    TemperatureUnit::Fahrenheit
+                } else {
+                    TemperatureUnit::Celsius
+                },
                 Alarm {
                     state: AlarmState::Auto,
                     temp_limit: if args.fahrenheit {
@@ -267,15 +319,31 @@ fn main() {
                 "cpu_usage cpu_temp cpu_power gpu_usage gpu_temp gpu_power".bold()
             );
             // Connect to device
-            let lp_device = lp_series::Display::new(cpu, gpu, &args.mode, &args.secondary, args.update, args.fahrenheit, args.rotate);
+            let lp_device = lp_series::Display::new(
+                cpu,
+                gpu,
+                &args.mode,
+                &args.secondary,
+                args.update,
+                args.fahrenheit,
+                args.rotate,
+            );
             // Print current configuration & warnings
             print_device_status(
                 &lp_device.mode,
                 lp_device.secondary.as_ref(),
                 Some(args.rotate),
                 None,
-                if args.fahrenheit { TemperatureUnit::Fahrenheit } else { TemperatureUnit::Celsius },
-                Alarm { state: AlarmState::NotSupported, temp_limit: 0, temp_warning: 0 },
+                if args.fahrenheit {
+                    TemperatureUnit::Fahrenheit
+                } else {
+                    TemperatureUnit::Celsius
+                },
+                Alarm {
+                    state: AlarmState::NotSupported,
+                    temp_limit: 0,
+                    temp_warning: 0,
+                },
                 args.update,
             );
             common_warnings::alarm(&args);
@@ -294,7 +362,11 @@ fn main() {
                 None,
                 None,
                 None,
-                if args.fahrenheit { TemperatureUnit::Fahrenheit } else { TemperatureUnit::Celsius },
+                if args.fahrenheit {
+                    TemperatureUnit::Fahrenheit
+                } else {
+                    TemperatureUnit::Celsius
+                },
                 Alarm {
                     state: AlarmState::Auto,
                     temp_limit: if args.fahrenheit {
@@ -329,7 +401,11 @@ fn main() {
                 None,
                 None,
                 None,
-                if args.fahrenheit { TemperatureUnit::Fahrenheit } else { TemperatureUnit::Celsius },
+                if args.fahrenheit {
+                    TemperatureUnit::Fahrenheit
+                } else {
+                    TemperatureUnit::Celsius
+                },
                 Alarm {
                     state: AlarmState::Auto,
                     temp_limit: if args.fahrenheit {
@@ -364,7 +440,11 @@ fn main() {
                 None,
                 None,
                 None,
-                if args.fahrenheit { TemperatureUnit::Fahrenheit } else { TemperatureUnit::Celsius },
+                if args.fahrenheit {
+                    TemperatureUnit::Fahrenheit
+                } else {
+                    TemperatureUnit::Celsius
+                },
                 Alarm {
                     state: AlarmState::Auto,
                     temp_limit: if args.fahrenheit {
@@ -406,8 +486,16 @@ fn main() {
                 None,
                 None,
                 None,
-                if args.fahrenheit { TemperatureUnit::Fahrenheit } else { TemperatureUnit::Celsius },
-                Alarm { state: AlarmState::NotSupported, temp_limit: 0, temp_warning: 0 },
+                if args.fahrenheit {
+                    TemperatureUnit::Fahrenheit
+                } else {
+                    TemperatureUnit::Celsius
+                },
+                Alarm {
+                    state: AlarmState::NotSupported,
+                    temp_limit: 0,
+                    temp_warning: 0,
+                },
                 args.update,
             );
             common_warnings::secondary_mode(&args);
@@ -419,18 +507,31 @@ fn main() {
         }
         // CH Series & MORPHEUS
         5 | 7 | 21 => {
-            println!("Supported modes: {} [default: {}]", "auto cpu_temp cpu_usage".bold(), ch_series::DEFAULT_MODE.symbol());
+            println!(
+                "Supported modes: {} [default: {}]",
+                "auto cpu_temp cpu_usage".bold(),
+                ch_series::DEFAULT_MODE.symbol()
+            );
             println!("Supported secondary: {}", "gpu_temp gpu_usage".bold());
             // Connect to device
-            let ch_device = ch_series::Display::new(cpu, gpu, &args.mode, &args.secondary, args.update, args.fahrenheit);
+            let ch_device =
+                ch_series::Display::new(cpu, gpu, &args.mode, &args.secondary, args.update, args.fahrenheit);
             // Print current configuration & warnings
             print_device_status(
                 &ch_device.mode,
                 Some(&ch_device.secondary),
                 None,
                 None,
-                if args.fahrenheit { TemperatureUnit::Fahrenheit } else { TemperatureUnit::Celsius },
-                Alarm { state: AlarmState::NotSupported, temp_limit: 0, temp_warning: 0 },
+                if args.fahrenheit {
+                    TemperatureUnit::Fahrenheit
+                } else {
+                    TemperatureUnit::Celsius
+                },
+                Alarm {
+                    state: AlarmState::NotSupported,
+                    temp_limit: 0,
+                    temp_warning: 0,
+                },
                 args.update,
             );
             common_warnings::alarm(&args);
@@ -441,7 +542,11 @@ fn main() {
         }
         // CH510
         CH510_PRODUCT_ID => {
-            println!("Supported modes: {} [default: {}]", "cpu gpu".bold(), ch510::DEFAULT_MODE.symbol());
+            println!(
+                "Supported modes: {} [default: {}]",
+                "cpu gpu".bold(),
+                ch510::DEFAULT_MODE.symbol()
+            );
             // Connect to device
             let ch510 = ch510::Display::new(cpu, gpu, &args.mode, args.update, args.fahrenheit);
             // Print current configuration & warnings
@@ -450,8 +555,16 @@ fn main() {
                 None,
                 None,
                 None,
-                if args.fahrenheit { TemperatureUnit::Fahrenheit } else { TemperatureUnit::Celsius },
-                Alarm { state: AlarmState::NotSupported, temp_limit: 0, temp_warning: 0 },
+                if args.fahrenheit {
+                    TemperatureUnit::Fahrenheit
+                } else {
+                    TemperatureUnit::Celsius
+                },
+                Alarm {
+                    state: AlarmState::NotSupported,
+                    temp_limit: 0,
+                    temp_warning: 0,
+                },
                 args.update,
             );
             common_warnings::secondary_mode(&args);
@@ -464,7 +577,9 @@ fn main() {
         _ => {
             println!("Device not yet supported!");
             println!("\nPlease create an issue on GitHub providing your device name and the following information:");
-            let device = api.open(DEFAULT_VENDOR_ID, product_id).unwrap_or_else(|_| device_error());
+            let device = api
+                .open(DEFAULT_VENDOR_ID, product_id)
+                .unwrap_or_else(|_| device_error());
             let info = device.get_device_info().unwrap();
             println!("Vendor ID: {}", info.vendor_id().to_string().bright_cyan());
             println!("Device ID: {}", info.product_id().to_string().bright_cyan());

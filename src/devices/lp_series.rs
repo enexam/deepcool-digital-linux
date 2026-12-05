@@ -2,8 +2,8 @@
 //! - LP240
 //! - LP360
 
-use crate::monitor::{cpu::Cpu, gpu::Gpu};
 use super::{device_error, Mode};
+use crate::monitor::{cpu::Cpu, gpu::Gpu};
 use cpu_monitor::CpuInstant;
 use hidapi::HidApi;
 use std::{thread::sleep, time::Duration};
@@ -229,7 +229,15 @@ pub struct Display {
 }
 
 impl Display {
-    pub fn new(cpu: Cpu, gpu: Gpu, mode: &Mode, secondary: &Mode, update: Duration, fahrenheit: bool, rotate: u16) -> Self {
+    pub fn new(
+        cpu: Cpu,
+        gpu: Gpu,
+        mode: &Mode,
+        secondary: &Mode,
+        update: Duration,
+        fahrenheit: bool,
+        rotate: u16,
+    ) -> Self {
         // Verify the display mode
         let mode = match mode {
             Mode::Default => DEFAULT_MODE,
@@ -275,9 +283,11 @@ impl Display {
         if matches!(self.mode, Mode::CpuPower) || matches!(self.secondary, Some(Mode::CpuPower)) {
             self.cpu.warn_rapl();
         }
-        if
-            matches!(self.mode, Mode::GpuUsage | Mode::GpuTemperature | Mode::GpuPower) ||
-            matches!(self.secondary, Some(Mode::GpuUsage) | Some(Mode::GpuTemperature) | Some(Mode::GpuPower))
+        if matches!(self.mode, Mode::GpuUsage | Mode::GpuTemperature | Mode::GpuPower)
+            || matches!(
+                self.secondary,
+                Some(Mode::GpuUsage) | Some(Mode::GpuTemperature) | Some(Mode::GpuPower)
+            )
         {
             self.gpu.warn_missing();
         }
@@ -294,7 +304,7 @@ impl Display {
         // Display loop
         loop {
             // Initialize the packet
-            let mut status_data = data.clone();
+            let mut status_data = data;
             let mut matrix = [[false; 14]; 14];
 
             // Get initial CPU readings & wait
@@ -308,19 +318,19 @@ impl Display {
                     self.insert_data_to_matrix(
                         &mut matrix,
                         1,
-                        self.get_system_info(&self.mode, cpu_instant, cpu_energy)
+                        self.get_system_info(&self.mode, cpu_instant, cpu_energy),
                     );
                     self.insert_data_to_matrix(
                         &mut matrix,
                         8,
-                        self.get_system_info(secondary, cpu_instant, cpu_energy)
+                        self.get_system_info(secondary, cpu_instant, cpu_energy),
                     );
                 }
                 None => {
                     self.insert_data_to_matrix(
                         &mut matrix,
                         5,
-                        self.get_system_info(&self.mode, cpu_instant, cpu_energy)
+                        self.get_system_info(&self.mode, cpu_instant, cpu_energy),
                     );
                 }
             }
@@ -340,30 +350,29 @@ impl Display {
 
     fn get_system_info(&self, mode: &Mode, cpu_instant: CpuInstant, cpu_energy: u64) -> (u16, dot_matrix::Unit) {
         match mode {
-            Mode::CpuUsage => (
-                self.cpu.get_usage(cpu_instant) as u16,
-                dot_matrix::Unit::Percent
-            ),
+            Mode::CpuUsage => (self.cpu.get_usage(cpu_instant) as u16, dot_matrix::Unit::Percent),
             Mode::CpuTemperature => (
                 self.cpu.get_temp(self.fahrenheit) as u16,
-                if self.fahrenheit { dot_matrix::Unit::Fahrenheit } else { dot_matrix::Unit::Celsius }
+                if self.fahrenheit {
+                    dot_matrix::Unit::Fahrenheit
+                } else {
+                    dot_matrix::Unit::Celsius
+                },
             ),
             Mode::CpuPower => (
                 self.cpu.get_power(cpu_energy, self.update.as_millis() as u64),
-                dot_matrix::Unit::Watt
+                dot_matrix::Unit::Watt,
             ),
-            Mode::GpuUsage => (
-                self.gpu.get_usage() as u16,
-                dot_matrix::Unit::Percent
-            ),
+            Mode::GpuUsage => (self.gpu.get_usage() as u16, dot_matrix::Unit::Percent),
             Mode::GpuTemperature => (
                 self.gpu.get_temp(self.fahrenheit) as u16,
-                if self.fahrenheit { dot_matrix::Unit::Fahrenheit } else { dot_matrix::Unit::Celsius }
+                if self.fahrenheit {
+                    dot_matrix::Unit::Fahrenheit
+                } else {
+                    dot_matrix::Unit::Celsius
+                },
             ),
-            Mode::GpuPower => (
-                self.gpu.get_power(),
-                dot_matrix::Unit::Watt
-            ),
+            Mode::GpuPower => (self.gpu.get_power(), dot_matrix::Unit::Watt),
             _ => (0, dot_matrix::Unit::Empty),
         }
     }

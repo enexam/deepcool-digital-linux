@@ -1,8 +1,8 @@
 //! Display module for:
 //! - CH510 MESH DIGITAL
 
-use crate::monitor::{cpu::Cpu, gpu::Gpu};
 use super::{device_error, Mode};
+use crate::monitor::{cpu::Cpu, gpu::Gpu};
 use hidapi::HidApi;
 use std::{thread::sleep, time::Duration};
 
