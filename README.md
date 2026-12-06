@@ -1,5 +1,6 @@
 # Table of Contents
 - [About](#about)
+- [Changes in this fork](#changes-in-this-fork)
 - [Installation](#installation)
 - [Supported Devices](#supported-devices)
     - [MYSTIQUE Series](#mystique-series)
@@ -17,6 +18,15 @@ Windows program and I am gradually adding support to new devices.
 If you have a device that has not been added or tested yet, please read the notes below the
 supported devices.
 If you think you can collaborate, please write an issue so we can get in touch.
+
+## Changes in this fork
+
+This fork adds temperature smoothing for AK-series displays to reduce rapid reading changes on the AK620 Digital.
+
+- `--average-samples <1–40>` displays a rolling average over the selected number of samples.
+- `--ema-alpha <alpha>` applies an exponential moving average. Alpha must be greater than 0 and at most 1; smaller values smooth more.
+
+Use only one smoothing option at a time. The smoothing commit also includes Rust formatting and Clippy cleanups.
 
 # Installation
 Simply download the latest [release](https://github.com/Nortank12/deepcool-digital-linux/releases)
